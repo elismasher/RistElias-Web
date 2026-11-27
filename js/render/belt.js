@@ -58,5 +58,4 @@ export function renderBelt(state) {
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.globalAlpha = 1;
-  state.canvas.background.style.cursor = state.hoverAsteroid ? 'pointer' : '';
 }

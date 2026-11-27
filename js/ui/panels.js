@@ -1,4 +1,4 @@
-import { CONTENT, FACTS, UI } from '../config.js';
+import { CONTENT, FACTS, UI, SCREENSHOT } from '../config.js';
 import { getLanguage, onLanguageChange, t } from '../i18n.js';
 import { createPlanetImage } from './planet-images.js';
 import { ramp } from '../math.js';
@@ -13,20 +13,39 @@ function image(source, className) {
   const el = node('img', className); el.src = source; el.alt = '';
   return el;
 }
+// Thumbnails reserve their size up front and download only once the page has
+// loaded (see loadScreenshots), so they never compete with the first paint.
+let screenshotsReady = false;
+const thumbnails = new Set();
+function showThumbnail(preview) {
+  if (preview.getAttribute('src') === preview.dataset.src) return;
+  preview.src = preview.dataset.src;
+  preview.decode?.().catch(() => {});
+}
+export function loadScreenshots() {
+  screenshotsReady = true;
+  for (const preview of thumbnails) showThumbnail(preview);
+}
 function screenshots(body) {
   const shots = node('div', 'shots');
   const update = () => {
     const sources = body.screenshots?.[getLanguage()] ?? body.screenshots?.de ?? [];
+    for (const old of shots.querySelectorAll('img')) thumbnails.delete(old);
     shots.replaceChildren(...sources.map((source, index) => {
       const button = node('button', 'shot act');
       button.type = 'button';
-      const preview = image(source);
+      button.dataset.full = `${source}.webp`;
+      const preview = node('img');
+      preview.dataset.src = `${source}-thumb.webp`;
+      preview.width = SCREENSHOT.width; preview.height = SCREENSHOT.height;
       preview.alt = `${t(body.copy.name)} – ${t('shot')} ${index + 1}`;
       preview.decoding = 'async';
       button.setAttribute('aria-label', `${t('shot.open')}: ${preview.alt}`);
       button.setAttribute('aria-haspopup', 'dialog');
       button.setAttribute('aria-controls', 'screenshotViewer');
       button.append(preview);
+      thumbnails.add(preview);
+      if (screenshotsReady) showThumbnail(preview);
       return button;
     }));
   };
@@ -73,7 +92,8 @@ export function createPanels(state) {
     } else {
       const kicker = node('div', 'kicker'), domain = node('span', 'mono');
       domain.textContent = body.domain;
-      kicker.append(image(body.icon, 'icon'), domain);
+      const icon = image(body.icon, 'icon'); icon.width = icon.height = 40; icon.decoding = 'async';
+      kicker.append(icon, domain);
       panel.append(kicker, node('h2', 'title', body.copy.name), node('p', 'tag', body.copy.tag),
         node('p', 'desc', body.copy.body), node('p', 'explore mono', 'explore'), features(body));
       const shots = screenshots(body);
@@ -136,6 +156,12 @@ function setStyle(overlay, prop, value) {
   overlay.written[prop] = value;
   overlay.el.style[prop] = value;
 }
+// Hidden overlays get .off: visibility:hidden, and their CSS animations pause.
+function setOff(overlay, off) {
+  if (overlay.written.off === off) return;
+  overlay.written.off = off;
+  overlay.el.classList.toggle('off', off);
+}
 export function renderPanels(state) {
   if (state.reducedMotion) return;
   let panelOpacity = 0, prologOpacity = 0, centerOpacity = 0;
@@ -143,7 +169,7 @@ export function renderPanels(state) {
     const { el, kind, body } = overlay;
     const opacity = kind === 'hero' ? state.values.hero : kind === 'prolog' ? state.values.prolog : body.panelOpacity;
     setStyle(overlay, 'opacity', opacity);
-    setStyle(overlay, 'visibility', opacity < UI.visibleOpacity ? 'hidden' : 'visible');
+    setOff(overlay, opacity < UI.visibleOpacity);
     const inert = opacity <= UI.interactiveOpacity;
     if (el.inert !== inert) el.inert = inert;
     const offset = (1 - opacity) * UI.overlayOffset;

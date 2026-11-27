@@ -4,16 +4,17 @@ import { applyLanguage, onLanguageChange } from './i18n.js';
 import { readScroll, updateScroll, navigate, navigationTarget } from './scroll.js';
 import { createWorld, updateWorld } from './world.js';
 import { updateCamera } from './camera.js';
-import { createStars, renderStars } from './render/stars.js';
-import { createBeltImage, renderBelt } from './render/belt.js';
+import { createStars } from './render/stars.js';
+import { createBeltImage } from './render/belt.js';
+import { createBackground } from './render/background.js';
 import { createBodies, renderBodies } from './render/bodies.js';
-import { createPanels, measurePanels, renderPanels } from './ui/panels.js';
+import { createPanels, measurePanels, renderPanels, loadScreenshots } from './ui/panels.js';
 import { createHotspots, fillCard, closeCard, showCard, updateHotspots } from './ui/hotspots.js';
 import { createHud, updateHud } from './ui/hud.js';
 import { fillPlanetLabel, updateLabels } from './ui/labels.js';
 import { renderComet } from './ui/comet.js';
 import { initScreenshotViewer } from './ui/screenshots.js';
-import { startPlanetImageUpgrades } from './ui/planet-images.js';
+import { startPlanetImageUpgrades, refreshPlanetImages } from './ui/planet-images.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const finePointer = matchMedia('(pointer: fine)');
@@ -25,10 +26,11 @@ const state = {
   scroll: { target: 0, progress: 0, max: 1, navigation: null },
   mouse: { x: -999, y: -999, inside: false, interactive: false, mx: 0, my: 0, targetX: 0, targetY: 0 },
   comet: { trail: [], head: COMET.head },
-  canvas: { background, effects, backgroundContext: background.getContext('2d'), effectsContext: effects.getContext('2d') },
+  canvas: { background, effects, effectsContext: effects.getContext('2d') },
   beltImage: createBeltImage(), card: document.getElementById('card'), openHotspot: null,
   hoverPlanet: null, hoverAsteroid: null, time: performance.now(), sceneTime: performance.now(),
 };
+const backdrop = createBackground(background, state);
 createBodies(state, createHotspots);
 createPanels(state);
 createHud(state);
@@ -43,6 +45,7 @@ function applyMotionMode() {
   if (state.reducedMotion) {
     for (const overlay of state.overlays) {
       overlay.el.removeAttribute('style');
+      overlay.el.classList.remove('off');
       overlay.written = {}; overlay.scrolled = undefined;
       overlay.content?.style.removeProperty('transform');
       if (overlay.body) overlay.el.style.setProperty('--accent', overlay.body.accent);
@@ -51,6 +54,7 @@ function applyMotionMode() {
     state.mouse.mx = state.mouse.my = state.mouse.targetX = state.mouse.targetY = 0;
     state.scroll.navigation = null;
   }
+  refreshPlanetImages();
 }
 function resize() {
   // Mobile browsers resize the viewport while the address bar slides; a full
@@ -69,13 +73,12 @@ function resize() {
     overlay.range = null;
     if (mobile && !old.mobile && overlay.content) overlay.el.scrollTop = 0;
   }
-  for (const canvas of [background, effects]) {
-    canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
-  }
-  state.canvas.backgroundContext.setTransform(dpr, 0, 0, dpr, 0, 0);
+  effects.width = Math.round(innerWidth * dpr); effects.height = Math.round(innerHeight * dpr);
   state.canvas.effectsContext.setTransform(dpr, 0, 0, dpr, 0, 0);
+  state.comet.box = null; state.comet.resting = null;
   state.scroll.max = Math.max(1, document.documentElement.scrollHeight - innerHeight);
   createStars(state);
+  backdrop.resize();
   readScroll(state);
   if (state.reducedMotion) frame(performance.now(), 0);
 }
@@ -103,7 +106,11 @@ for (const body of state.world.planets) {
   body.hit.addEventListener('pointerenter', enter); body.hit.addEventListener('pointerleave', leave);
   body.hit.addEventListener('focus', enter); body.hit.addEventListener('blur', leave);
 }
+// The last user input; the scene renders at full rate while the user interacts.
+let lastInput = 0;
+const interacted = () => { lastInput = performance.now(); };
 addEventListener('pointermove', event => {
+  interacted();
   if (event.pointerType !== 'mouse') return;
   const mouse = state.mouse;
   mouse.x = event.clientX; mouse.y = event.clientY; mouse.inside = true;
@@ -112,16 +119,18 @@ addEventListener('pointermove', event => {
   mouse.interactive = !!event.target.closest('a,button');
 }, { passive: true });
 document.addEventListener('pointerleave', () => { state.mouse.inside = false; });
-addEventListener('scroll', () => readScroll(state), { passive: true });
+addEventListener('scroll', () => { interacted(); readScroll(state); }, { passive: true });
 addEventListener('keydown', event => {
+  interacted();
   if (event.key !== 'Escape') return;
   if (document.querySelector('dialog[open]')) return;
   if (state.openHotspot) { const button = state.openHotspot; closeCard(state); button.focus(); }
   else if (state.station !== 'start' && state.station !== 'galaxie') go('galaxie');
 });
+addEventListener('pointerdown', interacted, { passive: true });
 addEventListener('hashchange', () => go(location.hash.slice(1) || 'start'));
-addEventListener('resize', resize);
-onLanguageChange(() => { fillCard(state); fillPlanetLabel(state); });
+addEventListener('resize', () => { interacted(); resize(); });
+onLanguageChange(() => { interacted(); fillCard(state); fillPlanetLabel(state); });
 finePointer.addEventListener('change', () => { state.finePointer = finePointer.matches; });
 
 function frame(time, dt) {
@@ -140,19 +149,28 @@ function frame(time, dt) {
   measurePanels(state);
   updateWorld(dt, state);
   updateCamera(state);
-  if (!state.mobileReading || !state.backgroundHeld) {
-    renderStars(state); renderBelt(state);
-  }
+  if (!state.mobileReading || !state.backgroundHeld) backdrop.render();
   state.backgroundHeld = state.mobileReading;
+  const cursor = state.hoverAsteroid ? 'pointer' : '';
+  if (state.cursor !== cursor) { state.cursor = cursor; background.style.cursor = cursor; }
   renderBodies(state);
   renderPanels(state); updateHud(state); updateLabels(state); updateHotspots(state); renderComet(dt, state);
 }
 let previousTime = performance.now();
 let frameId = null;
+// Ambient motion (twinkle, orbits) looks the same at 60 fps, so displays with
+// higher refresh rates skip every other frame unless the user is interacting.
+const IDLE_FRAME_MS = 1000 / 60 - 3;
 function loop(time) {
   frameId = null;
-  const dt = Math.min(SCROLL.maxDt, (time - previousTime) / 1000); previousTime = time;
-  frame(time, dt);
+  const scroll = state.scroll;
+  const busy = scroll.navigation || scroll.progress !== scroll.target || time - lastInput < 500;
+  // A mobile reading hold is completely still until the next scroll.
+  const skip = !busy && (state.mobileReading || time - previousTime < IDLE_FRAME_MS);
+  if (!skip) {
+    const dt = Math.min(SCROLL.maxDt, (time - previousTime) / 1000); previousTime = time;
+    frame(time, dt);
+  }
   if (!state.reducedMotion && !document.hidden) frameId = requestAnimationFrame(loop);
 }
 function startLoop() {
@@ -177,6 +195,7 @@ reducedMotion.addEventListener('change', () => {
   startLoop();
 });
 state.beltImage.onload = () => {
+  backdrop.imageReady();
   state.backgroundHeld = false;
   if (state.reducedMotion) frame(performance.now(), 0);
 };
@@ -191,10 +210,15 @@ if (state.timeline.anchors[initial] != null) {
 } else readScroll(state);
 state.scroll.progress = state.scroll.target;
 frame(performance.now(), 0);
+document.body.classList.remove('boot');
 startLoop();
 
 startPlanetImageUpgrades();
 initScreenshotViewer();
+// Screenshot thumbnails wait until the page itself has finished loading.
+const idle = callback => ('requestIdleCallback' in window ? requestIdleCallback(callback, { timeout: 2000 }) : setTimeout(callback, 200));
+if (document.readyState === 'complete') idle(loadScreenshots);
+else addEventListener('load', () => idle(loadScreenshots), { once: true });
 const imprint = document.getElementById('imprint');
 document.getElementById('imprintOpen').addEventListener('click', () => imprint.showModal());
 document.getElementById('imprintClose').addEventListener('click', () => imprint.close());

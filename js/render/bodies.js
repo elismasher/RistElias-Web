@@ -7,7 +7,7 @@ export function createBodies(state, createHotspots) {
   const sun = document.createElement('div');
   sun.style.zIndex = RENDER.sunLayer; sun.id = 'sun'; sun.className = 'body sun'; sun.setAttribute('aria-hidden', 'true');
   const glow = document.createElement('div'); glow.className = 'glow';
-  const mark = document.createElement('img'); mark.src = ASSETS.sun; mark.alt = '';
+  const mark = document.createElement('img'); mark.src = ASSETS.sun; mark.alt = ''; mark.decoding = 'async';
   sun.append(glow, mark); container.append(sun); state.sun = sun;
   for (const body of state.world.planets) {
     const el = document.createElement('div');
@@ -25,7 +25,7 @@ export function createBodies(state, createHotspots) {
 }
 // Skips style writes whose value did not change since the previous frame.
 function setStyle(body, el, prop, value) {
-  const key = el === body.el ? prop : `${el === body.inner ? 'i' : 'a'}${prop}`;
+  const key = el === body.el ? prop : `a${prop}`;
   if (body.written[key] === value) return;
   body.written[key] = value;
   el.style[prop] = value;
@@ -48,7 +48,6 @@ export function renderBodies(state) {
   if (state.sunOpacity !== sunOpacity) { state.sunOpacity = sunOpacity; state.sun.style.opacity = sunOpacity; }
   for (const body of state.world.planets) {
     const isFocused = body === focused;
-    setStyle(body, body.inner, 'transform', `rotate(${body.rotation}rad)`);
     const x = projectX(body.wx, state), y = projectY(body.wy, state);
     const scale = body.size * body.depth * z / RENDER.bodyCanvasSize * (1 + RENDER.hoverScale * body.hover);
     let extra = '';
@@ -56,7 +55,9 @@ export function renderBodies(state) {
       const float = Math.sin(state.sceneTime * RENDER.floatFrequency) * RENDER.focusFloat * E;
       extra = ` translateY(${float}px) perspective(${RENDER.perspective}px) rotateX(${-state.mouse.my * RENDER.rotateX * E}deg) rotateY(${state.mouse.mx * RENDER.rotateY * E}deg)`;
     }
-    setStyle(body, body.el, 'transform', `translate3d(${x - half}px,${y - half}px,0)${extra} scale(${scale})`);
+    // Rotation is part of the body's own transform: the aura is a centred
+    // circle, so rotating it with the planet looks identical and saves a layer.
+    setStyle(body, body.el, 'transform', `translate3d(${x - half}px,${y - half}px,0)${extra} scale(${scale}) rotate(${body.rotation}rad)`);
     setStyle(body, body.el, 'opacity', isFocused ? 1 : (1 - E) * dim);
     setStyle(body, body.el, 'zIndex', isFocused ? RENDER.focusLayer : RENDER.bodyLayer + Math.round(Math.sin(body.angle) * RENDER.depthLayer));
     setStyle(body, body.aura, 'opacity', isFocused ? E * RENDER.focusAura : body.hover * RENDER.hoverAura);
