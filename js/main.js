@@ -15,6 +15,7 @@ import { fillPlanetLabel, updateLabels } from './ui/labels.js';
 import { renderComet } from './ui/comet.js';
 import { initScreenshotViewer } from './ui/screenshots.js';
 import { startPlanetImageUpgrades, refreshPlanetImages } from './ui/planet-images.js';
+import { createTouchScroll } from './touch.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const finePointer = matchMedia('(pointer: fine)');
@@ -102,7 +103,7 @@ function resize() {
   readScroll(state);
   if (state.reducedMotion) frame(performance.now(), 0);
 }
-function go(id) { closeCard(state); navigate(id, state); }
+function go(id) { closeCard(state); touchScroll.stop(); navigate(id, state); }
 
 // One delegated click handler also covers future generated stations.
 document.addEventListener('click', event => {
@@ -139,7 +140,8 @@ addEventListener('pointermove', event => {
   mouse.interactive = !!event.target.closest('a,button');
 }, { passive: true });
 document.addEventListener('pointerleave', () => { state.mouse.inside = false; });
-addEventListener('scroll', () => { interacted(); readScroll(state); }, { passive: true });
+const touchScroll = createTouchScroll(state, position => { interacted(); readScroll(state, position); });
+addEventListener('scroll', () => { interacted(); if (!touchScroll.owns()) readScroll(state); }, { passive: true });
 addEventListener('keydown', event => {
   interacted();
   if (event.key !== 'Escape') return;
@@ -155,6 +157,7 @@ finePointer.addEventListener('change', () => { state.finePointer = finePointer.m
 
 function frame(time, dt) {
   state.time = time;
+  touchScroll.update(time);
   if (!state.reducedMotion) updateScroll(dt, state);
   // Reduced motion shows an unchanging galaxy behind the normal document flow.
   state.values = valuesAt(state.timeline, state.reducedMotion ? state.timeline.gaps[0].anchor : state.scroll.progress);
@@ -184,7 +187,7 @@ const IDLE_FRAME_MS = 1000 / 60 - 3;
 function loop(time) {
   frameId = null;
   const scroll = state.scroll;
-  const busy = scroll.navigation || scroll.progress !== scroll.target || time - lastInput < 500;
+  const busy = scroll.navigation || touchScroll.moving() || scroll.progress !== scroll.target || time - lastInput < 500;
   // A mobile reading hold is completely still until the next scroll.
   const skip = !busy && (state.mobileReading || time - previousTime < IDLE_FRAME_MS);
   if (!skip) {

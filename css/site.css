@@ -55,12 +55,14 @@ button{font:inherit;color:inherit}
 .sun .glow{position:absolute;inset:0;border-radius:50%;
   background:radial-gradient(circle at 50% 50%,rgba(255,250,240,1) 0 13%,rgba(255,226,180,.95) 16%,rgba(255,200,140,.45) 24%,rgba(255,170,110,.16) 38%,rgba(255,160,100,0) 62%)}
 .sun>img{inset:auto;left:50%;top:50%;width:15%;height:auto;transform:translate(-50%,-52%)}
-.planet .aura{position:absolute;inset:-8%;border-radius:50%;opacity:0;
+/* The aura fades with the zoom. As its own small layer (scaled up; it is only a
+   soft gradient) its opacity changes never repaint the large planet layer. */
+.planet .aura{position:absolute;left:50%;top:50%;width:29%;height:29%;margin:-14.5% 0 0 -14.5%;border-radius:50%;opacity:0;transform:scale(4);will-change:opacity;
   background:radial-gradient(circle,color-mix(in srgb,var(--accent) 34%,transparent) 0,transparent 62%)}
 .planet .hit{position:absolute;inset:16%;border-radius:50%;border:0;background:transparent;pointer-events:auto;padding:0}
 .planet .hit:focus-visible{outline-offset:0}
 .planet.focused .hit{pointer-events:none}
-.hs{position:absolute;width:64px;height:64px;margin:-32px 0 0 -32px;border:0;padding:0;background:transparent;border-radius:50%;
+.hs{position:absolute;width:64px;height:64px;margin:-32px 0 0 -32px;border:0;padding:0;background:transparent;border-radius:50%;will-change:transform,opacity;
   opacity:0;transform:scale(.4);pointer-events:none;transition:opacity .5s ease var(--d,0s),transform .5s cubic-bezier(.2,1.6,.4,1) var(--d,0s)}
 .hs span{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px;border-radius:50%;background:#fff;
   box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 75%,transparent),0 0 26px 4px var(--accent);transition:transform .25s}
@@ -128,7 +130,11 @@ button{font:inherit;color:inherit}
 body.motion #track{height:var(--track-height,1100vh);pointer-events:none}
 body.motion .ch{display:contents}
 body.motion .ov{position:fixed;opacity:0;will-change:opacity,transform}
-body.motion .ov.off{visibility:hidden}
+/* Hidden overlays are inert and ignore taps. Touch devices keep them painted
+   (opacity 0): hiding them drops their layers, and repainting a whole panel the
+   moment it fades in costs a visible hitch on phones. */
+body.motion .ov.off .act{pointer-events:none}
+@media (pointer:fine){body.motion .ov.off{visibility:hidden}}
 .ov.off *{animation-play-state:paused}
 body.motion.boot #ov-hero{opacity:1}
 .ov{z-index:10}

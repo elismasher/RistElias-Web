@@ -59,7 +59,9 @@ export function renderBodies(state) {
     let extra = '';
     if (isFocused && !state.reducedMotion) {
       const float = Math.sin(state.sceneTime * RENDER.floatFrequency) * RENDER.focusFloat * E;
-      extra = ` translateY(${float}px) perspective(${RENDER.perspective}px) rotateX(${-state.mouse.my * RENDER.rotateX * E}deg) rotateY(${state.mouse.mx * RENDER.rotateY * E}deg)`;
+      extra = ` translateY(${float}px)`;
+      // The tilt follows the mouse; touch devices skip the (then flat) 3D transform.
+      if (state.finePointer) extra += ` perspective(${RENDER.perspective}px) rotateX(${-state.mouse.my * RENDER.rotateX * E}deg) rotateY(${state.mouse.mx * RENDER.rotateY * E}deg)`;
     }
     // Rotation is part of the body's own transform: the aura is a centred
     // circle, so rotating it with the planet looks identical and saves a layer.

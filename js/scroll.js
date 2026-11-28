@@ -1,8 +1,8 @@
 import { SCROLL } from './config.js';
 import { clamp } from './math.js';
 
-export function readScroll(state) {
-  state.scroll.target = clamp(scrollY / state.scroll.max);
+export function readScroll(state, y = scrollY) {
+  state.scroll.target = clamp(y / state.scroll.max);
   if (state.scroll.navigation && Math.abs(state.scroll.target - state.scroll.navigation.target) > SCROLL.scrollCancelThreshold) {
     state.scroll.navigation = null;
   }
