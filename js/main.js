@@ -56,27 +56,47 @@ function applyMotionMode() {
   }
   refreshPlanetImages();
 }
+// On mobile the stage is 100lvh tall (see #stage in site.css): it keeps the
+// size it has with the browser toolbar collapsed, so the toolbar sliding in
+// and out never stretches the canvas or moves the scene.
+const largeViewport = document.createElement('div');
+largeViewport.setAttribute('aria-hidden', 'true');
+largeViewport.style.cssText = 'position:fixed;left:0;top:0;width:0;height:100lvh;visibility:hidden;pointer-events:none';
+document.body.append(largeViewport);
+const hasLargeViewport = CSS.supports('height', '100lvh');
+// The scroll range is measured against the larger of the two heights, so it
+// stays constant while the toolbar moves (with lvh support).
+function updateScrollRange() {
+  const height = Math.max(innerHeight, state.viewport.height);
+  state.scroll.max = Math.max(1, document.documentElement.scrollHeight - height);
+}
+// The comet cursor needs a fine pointer; touch devices keep an empty canvas.
+function sizeEffects() {
+  const { width, height, dpr } = state.viewport, on = state.finePointer;
+  effects.width = on ? Math.round(width * dpr) : 0; effects.height = on ? Math.round(height * dpr) : 0;
+  state.canvas.effectsContext.setTransform(dpr, 0, 0, dpr, 0, 0);
+  state.comet.box = null; state.comet.resting = null;
+}
 function resize() {
   // Mobile browsers resize the viewport while the address bar slides; a full
   // canvas rebuild then makes scrolling stutter, so only the range is updated.
   const old = state.viewport;
   if (old?.mobile && innerWidth === old.width && Math.abs(innerHeight - old.height) < 160 && !state.reducedMotion) {
-    state.scroll.max = Math.max(1, document.documentElement.scrollHeight - innerHeight);
+    updateScrollRange();
     readScroll(state);
     return;
   }
   const mobile = innerWidth < CAMERA.mobileBreakpoint;
   const dpr = Math.min(mobile ? CAMERA.mobileDprCap : CAMERA.dprCap, devicePixelRatio || 1);
-  state.viewport = { width: innerWidth, height: innerHeight, mobile, dpr };
+  const height = mobile && hasLargeViewport ? largeViewport.offsetHeight || innerHeight : innerHeight;
+  state.viewport = { width: innerWidth, height, mobile, dpr };
   state.backgroundHeld = false;
   for (const overlay of state.overlays) {
     overlay.range = null;
     if (mobile && !old.mobile && overlay.content) overlay.el.scrollTop = 0;
   }
-  effects.width = Math.round(innerWidth * dpr); effects.height = Math.round(innerHeight * dpr);
-  state.canvas.effectsContext.setTransform(dpr, 0, 0, dpr, 0, 0);
-  state.comet.box = null; state.comet.resting = null;
-  state.scroll.max = Math.max(1, document.documentElement.scrollHeight - innerHeight);
+  sizeEffects();
+  updateScrollRange();
   createStars(state);
   backdrop.resize();
   readScroll(state);
@@ -131,7 +151,7 @@ addEventListener('pointerdown', interacted, { passive: true });
 addEventListener('hashchange', () => go(location.hash.slice(1) || 'start'));
 addEventListener('resize', () => { interacted(); resize(); });
 onLanguageChange(() => { interacted(); fillCard(state); fillPlanetLabel(state); });
-finePointer.addEventListener('change', () => { state.finePointer = finePointer.matches; });
+finePointer.addEventListener('change', () => { state.finePointer = finePointer.matches; sizeEffects(); });
 
 function frame(time, dt) {
   state.time = time;

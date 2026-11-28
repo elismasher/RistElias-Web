@@ -46,6 +46,12 @@ export function renderBodies(state) {
   if (state.sunTransform !== sunTransform) { state.sunTransform = sunTransform; state.sun.style.transform = sunTransform; }
   const sunOpacity = dim * (1 - RENDER.sunFocusDim * E);
   if (state.sunOpacity !== sunOpacity) { state.sunOpacity = sunOpacity; state.sun.style.opacity = sunOpacity; }
+  // Bodies are stacked by depth. Only their order is written, not the depth
+  // itself: every z-index change makes WebKit rebuild the layer order, so it
+  // should change only when two bodies actually swap places.
+  const depthKey = body => Math.round(Math.sin(body.angle) * RENDER.depthLayer);
+  const order = [...state.world.planets].sort((a, b) => depthKey(a) - depthKey(b));
+  const behindSun = order.filter(body => depthKey(body) < 0).length;
   for (const body of state.world.planets) {
     const isFocused = body === focused;
     const x = projectX(body.wx, state), y = projectY(body.wy, state);
@@ -59,7 +65,7 @@ export function renderBodies(state) {
     // circle, so rotating it with the planet looks identical and saves a layer.
     setStyle(body, body.el, 'transform', `translate3d(${x - half}px,${y - half}px,0)${extra} scale(${scale}) rotate(${body.rotation}rad)`);
     setStyle(body, body.el, 'opacity', isFocused ? 1 : (1 - E) * dim);
-    setStyle(body, body.el, 'zIndex', isFocused ? RENDER.focusLayer : RENDER.bodyLayer + Math.round(Math.sin(body.angle) * RENDER.depthLayer));
+    setStyle(body, body.el, 'zIndex', isFocused ? RENDER.focusLayer : RENDER.bodyLayer - behindSun + order.indexOf(body));
     setStyle(body, body.aura, 'opacity', isFocused ? E * RENDER.focusAura : body.hover * RENDER.hoverAura);
     setClass(body, 'focused', !!focused && E > RENDER.hitFocus);
     const landed = !state.reducedMotion && isFocused && E > RENDER.landedFocus;

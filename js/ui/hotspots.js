@@ -33,7 +33,8 @@ export function placeCard(state) {
   if (!state.openHotspot) return;
   const rect = state.openHotspot.getBoundingClientRect();
   const card = state.card, width = card.offsetWidth, height = card.offsetHeight;
-  const { width: vw, height: vh, mobile } = state.viewport;
+  const { width: vw, mobile } = state.viewport;
+  const vh = Math.min(state.viewport.height, innerHeight); // the stage can reach below the toolbar
   const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
   const limit = mobile ? vw - UI.cardMargin : vw * UI.cardDesktopLimit;
   let x = cx + UI.cardGap;

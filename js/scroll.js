@@ -22,8 +22,11 @@ export function updateScroll(dt, state) {
       if (nav.stage === 0) { scroll.progress = nav.jump; nav.stage = 1; }
       else { scroll.progress = target; scroll.navigation = null; }
     }
+  } else if (!state.finePointer) {
+    // Touch scrolling already has native momentum. Any extra easing makes the
+    // scene trail the finger by several frames, so it follows the page directly.
+    scroll.progress = scroll.target;
   } else {
-    // Touch already has native momentum; heavy extra easing makes it feel laggy.
     const rate = state.viewport.mobile ? SCROLL.touchSmoothing : SCROLL.smoothing;
     scroll.progress += (scroll.target - scroll.progress) * (1 - Math.exp(-dt * rate));
     if (Math.abs(scroll.target - scroll.progress) < SCROLL.settleThreshold) scroll.progress = scroll.target;
